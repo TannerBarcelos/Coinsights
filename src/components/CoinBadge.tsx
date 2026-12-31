@@ -14,6 +14,7 @@ export function CoinBadge({ symbol, name, size = 'sm' }: CoinBadgeProps) {
     <span
       className={size === 'lg' ? 'coin-badge coin-badge--lg' : 'coin-badge'}
       data-tone={tone}
+      data-len={label.length}
       aria-hidden="true"
     >
       {label}

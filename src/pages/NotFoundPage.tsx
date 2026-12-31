@@ -8,10 +8,10 @@ interface NotFoundPageProps {
 
 export function NotFoundPage({
   title = 'Page not found',
-  message = 'That address does not exist on CoinInsights. Return to the market ledger or search for a coin above.',
+  message = 'That address does not exist on CoinInsights. Return to the price list or search for a coin above.',
 }: NotFoundPageProps) {
   useEffect(() => {
-    document.title = `${title} — CoinInsights`
+    document.title = `${title} · CoinInsights`
   }, [title])
 
   return (
@@ -24,7 +24,7 @@ export function NotFoundPage({
         <p className="error-panel__body">{message}</p>
         <div className="error-panel__actions">
           <Link to="/" className="btn btn--primary">
-            Back to Market
+            Back to prices
           </Link>
           <Link to="/watchlist" className="btn btn--subtle">
             Open Watchlist

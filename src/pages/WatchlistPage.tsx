@@ -85,7 +85,7 @@ export function WatchlistPage({ ids, isWatched, onToggleWatch }: WatchlistPagePr
   )
 
   useEffect(() => {
-    document.title = 'Watchlist — CoinInsights'
+    document.title = 'Watchlist · CoinInsights'
     const controller = new AbortController()
     // Always fetch fresh prices when visiting Watchlist or changing saved IDs.
     loadWatchlist(true, controller.signal)
@@ -106,7 +106,7 @@ export function WatchlistPage({ ids, isWatched, onToggleWatch }: WatchlistPagePr
         </div>
 
         {ids.length > 0 && (
-          <div className="tape__meta">
+          <div className="page-head__meta">
             {fetchedAt !== null && <span className="mono">As of {formatAsOfUtc(fetchedAt)}</span>}
             <button
               type="button"
@@ -133,12 +133,12 @@ export function WatchlistPage({ ids, isWatched, onToggleWatch }: WatchlistPagePr
         <section className="empty-panel">
           <h2 className="empty-panel__title">No coins watched yet</h2>
           <p className="empty-panel__body">
-            Star any coin on the Market list or open a coin page to track it here. Only coin IDs are
+            Star any coin on the Prices list or open a coin page to track it here. Only coin IDs are
             stored in your browser.
           </p>
           <div className="empty-panel__actions">
             <Link to="/" className="btn btn--primary">
-              Browse Market
+              Browse prices
             </Link>
           </div>
         </section>

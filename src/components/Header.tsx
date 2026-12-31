@@ -36,7 +36,7 @@ export function Header({ route, watchlistCount, theme, onToggleTheme }: HeaderPr
 
         <nav className="nav" aria-label="Primary">
           <Link to="/" className="nav__link" aria-current={isMarket ? 'page' : undefined}>
-            Market
+            Prices
           </Link>
           <Link
             to="/watchlist"
