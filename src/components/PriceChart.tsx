@@ -5,10 +5,16 @@ import './PriceChart.css'
 
 export type PricePoint = { time: number; price: number }
 
+export type CurrentQuote = {
+  price: number
+  time: number
+}
+
 export type PriceChartProps = {
   points: readonly PricePoint[]
   name: string
   range: '24h' | '7d' | '30d' | '90d' | '1y'
+  currentQuote?: CurrentQuote | null
   loading?: boolean
 }
 
@@ -23,14 +29,47 @@ const rangeLabels: Record<PriceChartProps['range'], string> = {
 const maxDateTimestamp = 8.64e15
 const viewBoxSize = 1000
 
-function describePoint(point: PricePoint) {
+type PlotSample = {
+  time: number
+  price: number
+  x: number
+  y: number
+  isNow: boolean
+}
+
+function describePoint(point: PlotSample) {
+  if (point.isNow) {
+    return `${formatPrice(point.price)}, now`
+  }
   return `${formatPrice(point.price)} on ${formatUtcDate(point.time)} at ${formatUtcTime(point.time)} UTC`
 }
 
-function chartData(points: readonly PricePoint[]) {
-  const sorted = points
+function chartData(points: readonly PricePoint[], currentQuote?: CurrentQuote | null) {
+  const sorted: Array<{ time: number; price: number; isNow: boolean }> = points
     .filter(({ time, price }) => Math.abs(time) <= maxDateTimestamp && Number.isFinite(price))
     .sort((first, second) => first.time - second.time)
+    .map((pt) => ({ ...pt, isNow: false }))
+
+  if (
+    currentQuote &&
+    Number.isFinite(currentQuote.price) &&
+    Math.abs(currentQuote.time) <= maxDateTimestamp
+  ) {
+    const tail = sorted[sorted.length - 1]
+    if (!tail) {
+      sorted.push({ time: currentQuote.time, price: currentQuote.price, isNow: true })
+    } else if (currentQuote.time > tail.time) {
+      sorted.push({ time: currentQuote.time, price: currentQuote.price, isNow: true })
+    } else {
+      // Keep chronological order even if client clock slightly lags the last bucket timestamp.
+      sorted[sorted.length - 1] = {
+        time: tail.time,
+        price: currentQuote.price,
+        isNow: true,
+      }
+    }
+  }
+
   const first = sorted[0]
   const last = sorted[sorted.length - 1]
   if (!first || !last) return null
@@ -44,29 +83,51 @@ function chartData(points: readonly PricePoint[]) {
 
   const duration = last.time - first.time
   const priceSpan = high - low
-  // Halve the domain only if subtracting the extrema would overflow.
   const priceScale = Number.isFinite(priceSpan) ? 1 : 0.5
   const scaledLow = low * priceScale
   const scaledSpan = high * priceScale - scaledLow
-  const samples = sorted.map((point) => ({
+  const samples: PlotSample[] = sorted.map((point) => ({
     ...point,
     x: duration === 0 ? 50 : ((point.time - first.time) / duration) * 100,
     y: priceSpan === 0 ? 50 : ((high * priceScale - point.price * priceScale) / scaledSpan) * 100,
   }))
 
-  const line = samples.map(({ x, y }, index) => `${index === 0 ? 'M' : 'L'}${x * 10} ${y * 10}`).join(' ')
+  const line = samples
+    .map(({ x, y }, index) => `${index === 0 ? 'M' : 'L'}${x * 10} ${y * 10}`)
+    .join(' ')
   const area = duration === 0 ? undefined : `${line} V${viewBoxSize} H0 Z`
-  const prices = priceSpan === 0 ? [low] : [high, low + (high * priceScale - scaledLow) / (2 * priceScale), low]
+  const prices =
+    priceSpan === 0
+      ? [low]
+      : [high, low + (high * priceScale - scaledLow) / (2 * priceScale), low]
   if (!Number.isFinite(prices[1]) && priceSpan !== 0) prices[1] = low / 2 + high / 2
   const times = duration === 0 ? [first.time] : [first.time, first.time + duration / 2, last.time]
   const rangeChange = first.price > 0 ? ((last.price - first.price) / first.price) * 100 : null
 
-  return { first, last, low, high, samples, line, area, prices, times, rangeChange }
+  return {
+    first,
+    last,
+    low,
+    high,
+    samples,
+    line,
+    area,
+    prices,
+    times,
+    rangeChange,
+    endsNow: last.isNow,
+  }
 }
 
-export function PriceChart({ points, name, range, loading = false }: PriceChartProps) {
+export function PriceChart({
+  points,
+  name,
+  range,
+  currentQuote = null,
+  loading = false,
+}: PriceChartProps) {
   const id = useId()
-  const data = useMemo(() => chartData(points), [points])
+  const data = useMemo(() => chartData(points, currentQuote), [points, currentQuote])
   const [selection, setSelection] = useState<{
     data: NonNullable<typeof data>
     name: string
@@ -96,7 +157,7 @@ export function PriceChart({ points, name, range, loading = false }: PriceChartP
     )
   }
 
-  const { first, last, low, high, samples, line, area, prices, times, rangeChange } = data
+  const { first, last, low, high, samples, line, area, prices, times, rangeChange, endsNow } = data
   const finalIndex = samples.length - 1
   const selectedIndex =
     selection?.data === data && selection.name === name && selection.range === range
@@ -109,7 +170,9 @@ export function PriceChart({ points, name, range, loading = false }: PriceChartP
   const shownTime = formatUtcTime(active.time)
   const pointDescription = describePoint(active)
   const firstTimestamp = `${formatUtcDate(first.time)} at ${formatUtcTime(first.time)} UTC`
-  const lastTimestamp = `${formatUtcDate(last.time)} at ${formatUtcTime(last.time)} UTC`
+  const lastTimestamp = last.isNow
+    ? 'now'
+    : `${formatUtcDate(last.time)} at ${formatUtcTime(last.time)} UTC`
   const interactive = samples.length > 1
   const periodChange = formatPercent(rangeChange)
 
@@ -122,7 +185,6 @@ export function PriceChart({ points, name, range, loading = false }: PriceChartP
     if (bounds.width === 0) return
 
     const x = ((event.clientX - bounds.left) / bounds.width) * 100
-    // Find the closest plotted timestamp, starting with its insertion position.
     let start = 0
     let end = finalIndex
     while (start < end) {
@@ -164,16 +226,15 @@ export function PriceChart({ points, name, range, loading = false }: PriceChartP
     <figure className="price-chart" aria-label={title} data-loading={loading || undefined}>
       {interactive && (
         <p id={instructionsId} className="price-chart__sr-only">
-          Use the arrow keys to move between samples, or Home and End to jump to the first or last
-          sample. You can also hover or touch the plot to inspect a price.
+          Use the arrow keys to move between points, or Home and End to jump to the first or last
+          point. You can also hover or touch the plot to inspect a price.
         </p>
       )}
 
       <div className="price-chart__readout" aria-live="polite">
         <span className="price-chart__price">{formatPrice(active.price)}</span>
         <span className="price-chart__timestamp">
-          {selectedIndex === null ? 'Latest · ' : ''}
-          {shownDate} · {shownTime} UTC
+          {active.isNow ? 'Now' : `${shownDate} · ${shownTime} UTC`}
         </span>
       </div>
 
@@ -188,7 +249,7 @@ export function PriceChart({ points, name, range, loading = false }: PriceChartP
           className="price-chart__plot"
           role={interactive ? 'slider' : undefined}
           tabIndex={interactive ? 0 : undefined}
-          aria-label={interactive ? `${name} price samples` : undefined}
+          aria-label={interactive ? `${name} price history` : undefined}
           aria-describedby={interactive ? `${summaryId} ${instructionsId}` : undefined}
           aria-valuemin={interactive ? 1 : undefined}
           aria-valuemax={interactive ? samples.length : undefined}
@@ -261,12 +322,20 @@ export function PriceChart({ points, name, range, loading = false }: PriceChartP
         </div>
 
         <div className="price-chart__times" aria-hidden="true" data-single={times.length === 1}>
-          {times.map((time, index) => (
-            <span key={index}>
-              {formatUtcDate(time)}
-              {range === '24h' && <span className="price-chart__time">{formatUtcTime(time)}</span>}
-            </span>
-          ))}
+          {times.map((time, index) => {
+            const isFinalLabel = index === times.length - 1 && endsNow
+            if (isFinalLabel) {
+              return <span key={index}>Now</span>
+            }
+            return (
+              <span key={index}>
+                {formatUtcDate(time)}
+                {range === '24h' && (
+                  <span className="price-chart__time">{formatUtcTime(time)}</span>
+                )}
+              </span>
+            )
+          })}
         </div>
       </div>
 
@@ -288,9 +357,6 @@ export function PriceChart({ points, name, range, loading = false }: PriceChartP
         </span>
         <span className="price-chart__summary-item">
           <span className="price-chart__summary-label">High</span> {formatPrice(high)}
-        </span>
-        <span className="price-chart__summary-item">
-          <span className="price-chart__summary-label">Samples</span> {samples.length}
         </span>
         <span className="price-chart__sr-only">
           {first.time === last.time

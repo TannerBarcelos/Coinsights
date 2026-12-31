@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   CoinNotFoundError,
   fetchCoinDetail,
@@ -12,7 +12,9 @@ import {
   formatAsOfUtc,
   formatBtcPrice,
   formatPrice,
+  formatUtcDate,
 } from '../lib/format'
+import { computeHistoryStats, hasAnyHistoryStats } from '../lib/historyStats'
 import { CoinBadge } from '../components/CoinBadge'
 import { Link } from '../components/Link'
 import { PercentChange } from '../components/PercentChange'
@@ -44,6 +46,7 @@ export function CoinPage({ coinId, isWatched, onToggleWatch }: CoinPageProps) {
   const [points, setPoints] = useState<PricePoint[]>([])
   const [chartLoading, setChartLoading] = useState(true)
   const [chartError, setChartError] = useState<string | null>(null)
+  const [dailyPoints, setDailyPoints] = useState<PricePoint[]>([])
 
   const loadCoin = useCallback(
     (forceRefresh = false, signal?: AbortSignal) => {
@@ -100,6 +103,7 @@ export function CoinPage({ coinId, isWatched, onToggleWatch }: CoinPageProps) {
     setError(null)
     setNotFound(false)
     setPoints([])
+    setDailyPoints([])
 
     const controller = new AbortController()
     loadCoin(false, controller.signal)
@@ -108,9 +112,9 @@ export function CoinPage({ coinId, isWatched, onToggleWatch }: CoinPageProps) {
 
   useEffect(() => {
     if (coin) {
-      document.title = `${coin.name} (${coin.symbol}) — CoinInsights`
+      document.title = `${coin.name} (${coin.symbol}) · CoinInsights`
     } else if (notFound) {
-      document.title = 'Coin not found — CoinInsights'
+      document.title = 'Coin not found · CoinInsights'
     }
   }, [coin, notFound])
 
@@ -141,6 +145,26 @@ export function CoinPage({ coinId, isWatched, onToggleWatch }: CoinPageProps) {
     return () => controller.abort()
   }, [resolvedId, range, loadHistory])
 
+  // Load 1-year daily closes once per coin (shared in memory cache with 30d/90d/1y chart ranges).
+  useEffect(() => {
+    if (!resolvedId) return
+    const controller = new AbortController()
+    fetchCoinHistory(resolvedId, '1y', { signal: controller.signal })
+      .then((yearly) => {
+        setDailyPoints(yearly)
+      })
+      .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        setDailyPoints([])
+      })
+    return () => controller.abort()
+  }, [resolvedId])
+
+  const historyStats = useMemo(
+    () => computeHistoryStats(dailyPoints, coin?.priceUsd ?? null, fetchedAt ?? undefined),
+    [dailyPoints, coin?.priceUsd, fetchedAt],
+  )
+
   if (notFound) {
     return (
       <NotFoundPage
@@ -154,7 +178,7 @@ export function CoinPage({ coinId, isWatched, onToggleWatch }: CoinPageProps) {
     return (
       <div className="container">
         <Link to="/" className="back-link">
-          ← Market
+          ← Prices
         </Link>
         <div className="skeleton-stack" aria-busy="true" aria-label="Loading coin details">
           <div className="skeleton-line skeleton-line--short" />
@@ -169,7 +193,7 @@ export function CoinPage({ coinId, isWatched, onToggleWatch }: CoinPageProps) {
     return (
       <div className="container">
         <Link to="/" className="back-link">
-          ← Market
+          ← Prices
         </Link>
         <section className="error-panel" role="alert">
           <h1 className="error-panel__title">Quote unavailable</h1>
@@ -184,7 +208,7 @@ export function CoinPage({ coinId, isWatched, onToggleWatch }: CoinPageProps) {
               {refreshing ? 'Retrying…' : 'Retry'}
             </button>
             <Link to="/" className="btn btn--subtle">
-              Back to Market
+              Back to prices
             </Link>
           </div>
         </section>
@@ -194,10 +218,17 @@ export function CoinPage({ coinId, isWatched, onToggleWatch }: CoinPageProps) {
 
   if (!coin) return null
 
+  const currentQuote =
+    coin.priceUsd !== null && fetchedAt !== null
+      ? { price: coin.priceUsd, time: fetchedAt }
+      : null
+
+  const showHistoryPanel = hasAnyHistoryStats(historyStats) || coin.priceBtc !== null
+
   return (
     <div className="container">
       <Link to="/" className="back-link">
-        ← Market
+        ← Prices
       </Link>
 
       {stale && fetchedAt !== null && (
@@ -254,7 +285,7 @@ export function CoinPage({ coinId, isWatched, onToggleWatch }: CoinPageProps) {
         </div>
       </div>
 
-      <div className="coin-layout">
+      <div className={showHistoryPanel ? 'coin-layout' : 'coin-layout coin-layout--single'}>
         <section className="chart-section" aria-label="Historical price chart">
           <div className="chart-controls">
             <div className="range-group" role="group" aria-label="Chart time range">
@@ -271,7 +302,7 @@ export function CoinPage({ coinId, isWatched, onToggleWatch }: CoinPageProps) {
               ))}
             </div>
             {fetchedAt !== null && (
-              <span className="chart-asof">Quote as of {formatAsOfUtc(fetchedAt)}</span>
+              <span className="chart-asof">As of {formatAsOfUtc(fetchedAt)}</span>
             )}
           </div>
 
@@ -290,22 +321,96 @@ export function CoinPage({ coinId, isWatched, onToggleWatch }: CoinPageProps) {
               </button>
             </div>
           ) : (
-            <PriceChart points={points} name={coin.name} range={range} loading={chartLoading} />
+            <PriceChart
+              points={points}
+              name={coin.name}
+              range={range}
+              currentQuote={currentQuote}
+              loading={chartLoading}
+            />
           )}
         </section>
 
-        <aside className="metrics-panel" aria-label="Price summary">
-          <h2 className="metrics-panel__title">Price Summary</h2>
-          <dl className="metrics-list">
-            <div className="metrics-list__row">
-              <dt className="metrics-list__term">Price in BTC</dt>
-              <dd className="metrics-list__value">
-                {formatBtcPrice(coin.priceBtc)}
-                {coin.priceBtc === null && <span className="sr-only">Not available</span>}
-              </dd>
-            </div>
-          </dl>
-        </aside>
+        {showHistoryPanel && (
+          <aside className="metrics-panel" aria-label="Price history facts">
+            <h2 className="metrics-panel__title">Price History</h2>
+            <dl className="metrics-list">
+              {historyStats.change30d !== null && (
+                <div className="metrics-list__row">
+                  <dt className="metrics-list__term">30-day change</dt>
+                  <dd className="metrics-list__value">
+                    <PercentChange value={historyStats.change30d} contextLabel="30 day change" />
+                  </dd>
+                </div>
+              )}
+
+              {historyStats.change90d !== null && (
+                <div className="metrics-list__row">
+                  <dt className="metrics-list__term">90-day change</dt>
+                  <dd className="metrics-list__value">
+                    <PercentChange value={historyStats.change90d} contextLabel="90 day change" />
+                  </dd>
+                </div>
+              )}
+
+              {historyStats.change1y !== null && (
+                <div className="metrics-list__row">
+                  <dt className="metrics-list__term">1-year change</dt>
+                  <dd className="metrics-list__value">
+                    <PercentChange value={historyStats.change1y} contextLabel="1 year change" />
+                  </dd>
+                </div>
+              )}
+
+              {historyStats.high1y !== null && (
+                <div className="metrics-list__row">
+                  <dt className="metrics-list__term">1-year high</dt>
+                  <dd className="metrics-list__value">
+                    {formatPrice(historyStats.high1y.price)}
+                    <span className="metrics-list__sub">
+                      {historyStats.high1y.isNow ? 'Now' : formatUtcDate(historyStats.high1y.time)}
+                    </span>
+                  </dd>
+                </div>
+              )}
+
+              {historyStats.low1y !== null && (
+                <div className="metrics-list__row">
+                  <dt className="metrics-list__term">1-year low</dt>
+                  <dd className="metrics-list__value">
+                    {formatPrice(historyStats.low1y.price)}
+                    <span className="metrics-list__sub">
+                      {historyStats.low1y.isNow ? 'Now' : formatUtcDate(historyStats.low1y.time)}
+                    </span>
+                  </dd>
+                </div>
+              )}
+
+              {historyStats.distanceFromHigh1y !== null && (
+                <div className="metrics-list__row">
+                  <dt className="metrics-list__term">From 1-year high</dt>
+                  <dd className="metrics-list__value">
+                    {Math.abs(historyStats.distanceFromHigh1y) < 0.005 ? (
+                      'At 1-year high'
+                    ) : (
+                      <PercentChange
+                        value={historyStats.distanceFromHigh1y}
+                        contextLabel="Distance from 1 year high"
+                      />
+                    )}
+                  </dd>
+                </div>
+              )}
+
+              {coin.priceBtc !== null && (
+                <div className="metrics-list__row">
+                  <dt className="metrics-list__term">Price in BTC</dt>
+                  <dd className="metrics-list__value">{formatBtcPrice(coin.priceBtc)}</dd>
+                </div>
+              )}
+            </dl>
+          </aside>
+        )}
       </div>
     </div>
   )
