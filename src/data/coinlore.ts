@@ -38,6 +38,37 @@ export function clearMemoryCache(): void {
   inflight.clear()
 }
 
+function createAbortError(): DOMException {
+  return new DOMException('Aborted', 'AbortError')
+}
+
+function withCallerSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise
+  if (signal.aborted) {
+    // Avoid unhandled rejection if the shared promise rejects later and nobody else awaits it.
+    promise.catch(() => {})
+    return Promise.reject(createAbortError())
+  }
+
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(createAbortError())
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        if (!signal.aborted) resolve(value)
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort)
+        if (!signal.aborted) reject(err)
+      },
+    )
+  })
+}
+
 function getCached<T>(key: string): T | null {
   const entry = memoryCache.get(key)
   if (!entry) return null
@@ -55,21 +86,11 @@ function setCached<T>(key: string, value: T, ttlMs: number): T {
 
 async function fetchJson(
   path: string,
-  options?: { signal?: AbortSignal; fetcher?: typeof fetch },
+  options?: { fetcher?: typeof fetch },
 ): Promise<unknown> {
   const fetcher = options?.fetcher ?? globalThis.fetch
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
-
-  const parentSignal = options?.signal
-  const onParentAbort = () => controller.abort()
-  if (parentSignal) {
-    if (parentSignal.aborted) {
-      clearTimeout(timeout)
-      throw new DOMException('Aborted', 'AbortError')
-    }
-    parentSignal.addEventListener('abort', onParentAbort, { once: true })
-  }
 
   try {
     const response = await fetcher(`${API_BASE}${path}`, {
@@ -98,42 +119,44 @@ async function fetchJson(
   } catch (err) {
     if (err instanceof ProviderError) throw err
     if (err instanceof DOMException && err.name === 'AbortError') {
-      if (parentSignal?.aborted) throw err
       throw new ProviderError('Request timed out. CoinLore took too long to respond.')
     }
     throw new ProviderError('Unable to reach CoinLore. Check your connection and try again.')
   } finally {
     clearTimeout(timeout)
-    if (parentSignal) {
-      parentSignal.removeEventListener('abort', onParentAbort)
-    }
   }
 }
 
-async function dedupeRequest<T>(
+function dedupeRequest<T>(
   key: string,
   ttlMs: number,
   bypassCache: boolean,
   factory: () => Promise<T>,
+  signal?: AbortSignal,
 ): Promise<T> {
+  if (signal?.aborted) {
+    return Promise.reject(createAbortError())
+  }
+
   if (!bypassCache) {
     const cached = getCached<T>(key)
-    if (cached !== null) return cached
+    if (cached !== null) return Promise.resolve(cached)
   }
-  const existing = inflight.get(key)
-  if (existing) return existing as Promise<T>
 
-  const promise = factory()
-    .then((result) => {
-      setCached(key, result, ttlMs)
-      return result
-    })
-    .finally(() => {
-      inflight.delete(key)
-    })
+  let shared = inflight.get(key) as Promise<T> | undefined
+  if (!shared) {
+    shared = factory()
+      .then((result) => {
+        setCached(key, result, ttlMs)
+        return result
+      })
+      .finally(() => {
+        inflight.delete(key)
+      })
+    inflight.set(key, shared)
+  }
 
-  inflight.set(key, promise)
-  return promise
+  return withCallerSignal(shared, signal)
 }
 
 function validateMarketSnapshot(raw: unknown): MarketSnapshot | null {
@@ -209,19 +232,27 @@ export async function fetchMarketSnapshot(options?: {
   fetcher?: typeof fetch
 }): Promise<MarketSnapshot> {
   const force = Boolean(options?.forceRefresh)
-  return dedupeRequest('market:top100', MEMORY_TTL_MS, force, async () => {
-    const tickersRaw = await fetchJson('/tickers/?start=0&limit=100', options)
-    const coins = parseTickersResponse(tickersRaw)
-    if (coins.length === 0) {
-      throw new ProviderError('CoinLore returned an empty market list.')
-    }
-    const result: MarketSnapshot = {
-      coins,
-      fetchedAt: Date.now(),
-    }
-    saveCachedMarketSnapshot(result)
-    return result
-  })
+  return dedupeRequest(
+    'market:top100',
+    MEMORY_TTL_MS,
+    force,
+    async () => {
+      const tickersRaw = await fetchJson('/tickers/?start=0&limit=100', {
+        fetcher: options?.fetcher,
+      })
+      const coins = parseTickersResponse(tickersRaw)
+      if (coins.length === 0) {
+        throw new ProviderError('CoinLore returned an empty market list.')
+      }
+      const result: MarketSnapshot = {
+        coins,
+        fetchedAt: Date.now(),
+      }
+      saveCachedMarketSnapshot(result)
+      return result
+    },
+    options?.signal,
+  )
 }
 
 export async function fetchCoinsByIds(
@@ -237,15 +268,23 @@ export async function fetchCoinsByIds(
   }
 
   const key = `tickers:${cleanIds.join(',')}`
-  return dedupeRequest(key, MEMORY_TTL_MS, Boolean(options?.forceRefresh), async () => {
-    const raw = await fetchJson(`/ticker/?id=${encodeURIComponent(cleanIds.join(','))}`, options)
-    const coins = parseTickersResponse(raw)
-    const fetchedAt = Date.now()
-    for (const coin of coins) {
-      saveCachedCoin(coin, fetchedAt)
-    }
-    return { coins, fetchedAt }
-  })
+  return dedupeRequest(
+    key,
+    MEMORY_TTL_MS,
+    Boolean(options?.forceRefresh),
+    async () => {
+      const raw = await fetchJson(`/ticker/?id=${encodeURIComponent(cleanIds.join(','))}`, {
+        fetcher: options?.fetcher,
+      })
+      const coins = parseTickersResponse(raw)
+      const fetchedAt = Date.now()
+      for (const coin of coins) {
+        saveCachedCoin(coin, fetchedAt)
+      }
+      return { coins, fetchedAt }
+    },
+    options?.signal,
+  )
 }
 
 export async function fetchCoinDetail(
@@ -289,10 +328,18 @@ export async function searchCoins(
   const trimmed = query.trim()
   if (trimmed.length < 1) return []
   const key = `search:${trimmed.toLowerCase()}`
-  return dedupeRequest(key, 60_000, false, async () => {
-    const raw = await fetchJson(`/search/?q=${encodeURIComponent(trimmed)}`, options)
-    return parseSearchResponse(raw)
-  })
+  return dedupeRequest(
+    key,
+    60_000,
+    false,
+    async () => {
+      const raw = await fetchJson(`/search/?q=${encodeURIComponent(trimmed)}`, {
+        fetcher: options?.fetcher,
+      })
+      return parseSearchResponse(raw)
+    },
+    options?.signal,
+  )
 }
 
 function sliceOhlcvRange(points: readonly PricePoint[], days: number): PricePoint[] {
@@ -311,41 +358,70 @@ export async function fetchCoinHistory(
   }
 
   if (range === '24h') {
-    return dedupeRequest(`history:24h:${coinId}`, MEMORY_TTL_MS, force, async () => {
-      const raw = await fetchJson(`/coin/history/?id=${encodeURIComponent(coinId)}`, options)
-      return parseHistoryResponse(raw)
-    })
+    return dedupeRequest(
+      `history:24h:${coinId}`,
+      MEMORY_TTL_MS,
+      force,
+      async () => {
+        const raw = await fetchJson(`/coin/history/?id=${encodeURIComponent(coinId)}`, {
+          fetcher: options?.fetcher,
+        })
+        return parseHistoryResponse(raw)
+      },
+      options?.signal,
+    )
   }
 
   if (range === '7d') {
-    return dedupeRequest(`history:7d:${coinId}`, 3 * 60_000, force, async () => {
-      try {
-        const raw = await fetchJson(`/sparklines/?ids=${encodeURIComponent(coinId)}`, options)
-        const points = parseSparklineResponse(raw, coinId)
-        if (points.length >= 2) return points
-      } catch {
-        // Fall through to daily OHLCV if sparklines are unavailable for a long-tail coin.
-      }
-      const ohlcv = await fetchYearlyOhlcv(coinId, { ...options, forceRefresh: force })
-      return sliceOhlcvRange(ohlcv, 7)
-    })
+    return dedupeRequest(
+      `history:7d:${coinId}`,
+      3 * 60_000,
+      force,
+      async () => {
+        try {
+          const raw = await fetchJson(`/sparklines/?ids=${encodeURIComponent(coinId)}`, {
+            fetcher: options?.fetcher,
+          })
+          const points = parseSparklineResponse(raw, coinId)
+          if (points.length >= 2) return points
+        } catch {
+          // Fall through to daily OHLCV if sparklines are unavailable for a long-tail coin.
+        }
+        const ohlcv = await fetchYearlyOhlcv(coinId, {
+          forceRefresh: force,
+          fetcher: options?.fetcher,
+        })
+        return sliceOhlcvRange(ohlcv, 7)
+      },
+      options?.signal,
+    )
   }
 
-  const yearly = await fetchYearlyOhlcv(coinId, { ...options, forceRefresh: force })
+  const yearly = await fetchYearlyOhlcv(coinId, {
+    forceRefresh: force,
+    signal: options?.signal,
+    fetcher: options?.fetcher,
+  })
   if (range === '30d') return sliceOhlcvRange(yearly, 30)
   if (range === '90d') return sliceOhlcvRange(yearly, 90)
   return yearly
 }
 
-async function fetchYearlyOhlcv(
+function fetchYearlyOhlcv(
   coinId: string,
   options?: { forceRefresh?: boolean; signal?: AbortSignal; fetcher?: typeof fetch },
 ): Promise<PricePoint[]> {
-  return dedupeRequest(`ohlcv:365:${coinId}`, OHLCV_TTL_MS, Boolean(options?.forceRefresh), async () => {
-    const raw = await fetchJson(
-      `/coin/ohlcv/?coin=${encodeURIComponent(coinId)}&limit=365`,
-      options,
-    )
-    return parseOhlcvResponse(raw)
-  })
+  return dedupeRequest(
+    `ohlcv:365:${coinId}`,
+    OHLCV_TTL_MS,
+    Boolean(options?.forceRefresh),
+    async () => {
+      const raw = await fetchJson(
+        `/coin/ohlcv/?coin=${encodeURIComponent(coinId)}&limit=365`,
+        { fetcher: options?.fetcher },
+      )
+      return parseOhlcvResponse(raw)
+    },
+    options?.signal,
+  )
 }

@@ -125,6 +125,7 @@ export function SearchBar() {
     const timer = window.setTimeout(() => {
       searchCoins(trimmed, { signal: controller.signal })
         .then((remote) => {
+          if (controller.signal.aborted) return
           const merged = mergeAndRank(trimmed, remote, local)
           setResults(merged)
           setActiveIndex(merged.length > 0 ? 0 : -1)
@@ -132,7 +133,7 @@ export function SearchBar() {
           setError(null)
         })
         .catch((err: unknown) => {
-          if (err instanceof DOMException && err.name === 'AbortError') return
+          if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) return
           setLoading(false)
           if (local.length === 0) {
             setError('Search unavailable right now.')

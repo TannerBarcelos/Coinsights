@@ -14,6 +14,7 @@ import {
   parseSparklineResponse,
   parseTickersResponse,
   saveCachedMarketSnapshot,
+  searchCoins,
 } from './index'
 import type { StorageLike } from '../lib/storage'
 
@@ -156,6 +157,76 @@ describe('CoinLore API client behavior', () => {
     expect(points1y).toHaveLength(120)
     expect(points30[0]?.price).toBe(190)
     expect(points30[29]?.price).toBe(219)
+  })
+
+  it('does not cancel a shared in-flight request when the first caller aborts (30d then 90d)', async () => {
+    const candles = Array.from({ length: 120 }, (_, i) => ({
+      time: new Date(Date.UTC(2026, 0, 1 + i)).toISOString(),
+      close: String(100 + i),
+    })).reverse()
+
+    const deferred: { resolve: ((res: Response) => void) | null } = { resolve: null }
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(
+      (_input, init) =>
+        new Promise<Response>((resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'))
+          })
+          deferred.resolve = resolve
+        }),
+    )
+
+    const firstController = new AbortController()
+    const secondController = new AbortController()
+
+    const call30d = fetchCoinHistory('90', '30d', { fetcher, signal: firstController.signal })
+    const call90d = fetchCoinHistory('90', '90d', { fetcher, signal: secondController.signal })
+
+    // First caller aborts while the shared OHLCV request is still in flight.
+    firstController.abort()
+    await expect(call30d).rejects.toMatchObject({ name: 'AbortError' })
+
+    // Underlying network request must still complete and resolve the second caller.
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    deferred.resolve?.(jsonResponse({ data: candles }))
+
+    const points90 = await call90d
+    expect(points90).toHaveLength(90)
+    expect(points90[0]?.price).toBe(130)
+    expect(points90[89]?.price).toBe(219)
+  })
+
+  it('does not cancel a shared in-flight search request when the first caller aborts', async () => {
+    const deferred: { resolve: ((res: Response) => void) | null } = { resolve: null }
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(
+      (_input, init) =>
+        new Promise<Response>((resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'))
+          })
+          deferred.resolve = resolve
+        }),
+    )
+
+    const firstController = new AbortController()
+    const secondController = new AbortController()
+
+    const first = searchCoins('btc', { fetcher, signal: firstController.signal })
+    const second = searchCoins('btc', { fetcher, signal: secondController.signal })
+
+    firstController.abort()
+    await expect(first).rejects.toMatchObject({ name: 'AbortError' })
+
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    deferred.resolve?.(
+      jsonResponse({
+        data: [{ id: '90', symbol: 'BTC', name: 'Bitcoin', nameid: 'bitcoin', rank: 1, type: 'coin' }],
+      }),
+    )
+
+    const results = await second
+    expect(results).toHaveLength(1)
+    expect(results[0]?.id).toBe('90')
   })
 
   it('round-trips market snapshot cache safely', () => {

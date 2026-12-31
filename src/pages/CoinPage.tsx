@@ -126,11 +126,12 @@ export function CoinPage({ coinId, isWatched, onToggleWatch }: CoinPageProps) {
       setChartError(null)
       fetchCoinHistory(targetId, targetRange, { forceRefresh, signal })
         .then((nextPoints) => {
+          if (signal?.aborted) return
           setPoints(nextPoints)
           setChartLoading(false)
         })
         .catch((err: unknown) => {
-          if (err instanceof DOMException && err.name === 'AbortError') return
+          if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) return
           setChartError(err instanceof Error ? err.message : 'Unable to load chart history.')
           setChartLoading(false)
         })
