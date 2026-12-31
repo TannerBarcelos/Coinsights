@@ -11,21 +11,6 @@ export interface Coin {
   change1h: number | null
   change24h: number | null
   change7d: number | null
-  marketCapUsd: number | null
-  volume24hUsd: number | null
-  circulatingSupply: number | null
-  totalSupply: number | null
-  maxSupply: number | null
-}
-
-export interface GlobalStats {
-  coinsCount: number | null
-  activeMarkets: number | null
-  totalMarketCapUsd: number | null
-  totalVolume24hUsd: number | null
-  btcDominance: number | null
-  ethDominance: number | null
-  marketCapChange24h: number | null
 }
 
 export interface SearchResult {
@@ -43,7 +28,6 @@ export interface PricePoint {
 
 export interface MarketSnapshot {
   coins: Coin[]
-  global: GlobalStats | null
   fetchedAt: number
 }
 

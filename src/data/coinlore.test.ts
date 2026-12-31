@@ -38,7 +38,7 @@ beforeEach(() => {
 })
 
 describe('CoinLore v2 response validation', () => {
-  it('parses scientific-notation prices and null max_supply faithfully', () => {
+  it('parses scientific-notation prices and percent changes cleanly', () => {
     const shib = parseCoin({
       id: '45088',
       symbol: 'shib',
@@ -50,18 +50,13 @@ describe('CoinLore v2 response validation', () => {
       percent_change_1h: '0.12',
       percent_change_24h: '-2.54',
       percent_change_7d: '5.1',
-      market_cap_usd: '1784063050.0654',
-      volume_24h_usd: '123456789',
-      circulating_supply: '589552695333683',
-      total_supply: '589552695333683',
-      max_supply: null,
     })
 
     expect(shib).not.toBeNull()
     expect(shib?.symbol).toBe('SHIB')
     expect(shib?.priceUsd).toBeCloseTo(3.0277055555556e-6, 12)
-    expect(shib?.maxSupply).toBeNull()
     expect(shib?.change24h).toBe(-2.54)
+    expect(shib?.change7d).toBe(5.1)
   })
 
   it('rejects malformed ticker envelopes and skips incomplete rows', () => {
@@ -167,15 +162,6 @@ describe('CoinLore API client behavior', () => {
     const storage = createMemoryStorage()
     const snapshot = {
       fetchedAt: Date.UTC(2026, 11, 30, 12, 0, 0),
-      global: {
-        coinsCount: 15000,
-        activeMarkets: 22000,
-        totalMarketCapUsd: 1.8e12,
-        totalVolume24hUsd: 7e10,
-        btcDominance: 55.8,
-        ethDominance: 10.9,
-        marketCapChange24h: 2.3,
-      },
       coins: [
         {
           id: '90',
@@ -188,11 +174,6 @@ describe('CoinLore API client behavior', () => {
           change1h: 0.5,
           change24h: 3.8,
           change7d: 6.4,
-          marketCapUsd: 9.99e11,
-          volume24hUsd: 1.7e10,
-          circulatingSupply: 19970852,
-          totalSupply: 19970852,
-          maxSupply: 21000000,
         },
       ],
     }

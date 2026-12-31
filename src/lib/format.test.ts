@@ -5,10 +5,8 @@ import {
   coinToneIndex,
   formatAsOfUtc,
   formatBtcPrice,
-  formatCompactUsd,
   formatPercent,
   formatPrice,
-  formatSupply,
   formatUtcDate,
   formatUtcTime,
 } from './format'
@@ -39,24 +37,8 @@ describe('formatPrice', () => {
   })
 })
 
-describe('formatCompactUsd and formatSupply', () => {
-  it('formats trillions, billions, millions, and thousands', () => {
-    expect(formatCompactUsd(1_789_636_427_146)).toBe('$1.79T')
-    expect(formatCompactUsd(999_186_060_851)).toBe('$999.19B')
-    expect(formatCompactUsd(339_000_367)).toBe('$339.00M')
-    expect(formatCompactUsd(42_500)).toBe('$42.50K')
-    expect(formatCompactUsd(120)).toBe('$120.00')
-    expect(formatCompactUsd(null)).toBe(MISSING_DISPLAY)
-  })
-
-  it('formats supply numbers and handles missing or zero supply as dash', () => {
-    expect(formatSupply(19_970_852, 'BTC')).toBe('19.97M BTC')
-    expect(formatSupply(589_552_695_333_683, 'SHIB')).toBe('589.55T SHIB')
-    expect(formatSupply(null, 'ETH')).toBe(MISSING_DISPLAY)
-    expect(formatSupply(0, 'ETH')).toBe(MISSING_DISPLAY)
-  })
-
-  it('formats BTC-denominated price', () => {
+describe('formatBtcPrice', () => {
+  it('formats BTC-denominated prices cleanly', () => {
     expect(formatBtcPrice(1)).toBe('1.0000 BTC')
     expect(formatBtcPrice(0.03195)).toBe('0.031950 BTC')
     expect(formatBtcPrice(null)).toBe(MISSING_DISPLAY)
@@ -102,12 +84,15 @@ describe('UTC date and time formatting', () => {
 })
 
 describe('coin badges', () => {
-  it('produces deterministic tone index and clean monogram', () => {
+  it('distinguishes 4-letter tickers like USDT and USDC and stays deterministic', () => {
     expect(coinToneIndex('BTC')).toBe(coinToneIndex('BTC'))
     expect(coinToneIndex('BTC')).toBeGreaterThanOrEqual(0)
     expect(coinToneIndex('BTC')).toBeLessThan(8)
     expect(coinMonogram('btc', 'Bitcoin')).toBe('BTC')
-    expect(coinMonogram('usdt', 'Tether')).toBe('USD')
+    expect(coinMonogram('usdt', 'Tether')).toBe('USDT')
+    expect(coinMonogram('usdc', 'USD Coin')).toBe('USDC')
+    expect(coinMonogram('shib', 'Shiba Inu')).toBe('SHIB')
+    expect(coinMonogram('wsteth', 'Wrapped stETH')).toBe('WSTE')
     expect(coinMonogram('', 'Solana')).toBe('SO')
   })
 })

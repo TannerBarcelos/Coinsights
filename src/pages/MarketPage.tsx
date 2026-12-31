@@ -5,13 +5,7 @@ import {
   type Coin,
   type MarketSnapshot,
 } from '../data'
-import {
-  MISSING_DISPLAY,
-  formatAsOfUtc,
-  formatCompactUsd,
-  formatInteger,
-  formatPrice,
-} from '../lib/format'
+import { formatAsOfUtc, formatPrice } from '../lib/format'
 import { CoinBadge } from '../components/CoinBadge'
 import { CoinTable } from '../components/CoinTable'
 import { Link } from '../components/Link'
@@ -25,8 +19,7 @@ interface MarketPageProps {
 
 function selectMovers(coins: readonly Coin[]): { gainers: Coin[]; losers: Coin[] } {
   const withChange = coins.filter((c): c is Coin & { change24h: number } => c.change24h !== null)
-  const sortedDesc = [...withChange].sort((a, b) => b.change24h - a.change24h)
-  const gainers = sortedDesc.slice(0, 3)
+  const gainers = [...withChange].sort((a, b) => b.change24h - a.change24h).slice(0, 3)
   const losers = [...withChange].sort((a, b) => a.change24h - b.change24h).slice(0, 3)
   return { gainers, losers }
 }
@@ -71,7 +64,7 @@ export function MarketPage({ isWatched, onToggleWatch }: MarketPageProps) {
   }, [])
 
   useEffect(() => {
-    document.title = 'CoinInsights — Crypto Market Ledger'
+    document.title = 'CoinInsights · Crypto prices'
     const controller = new AbortController()
     loadMarket(false, controller.signal)
     return () => controller.abort()
@@ -93,46 +86,13 @@ export function MarketPage({ isWatched, onToggleWatch }: MarketPageProps) {
         />
       )}
 
-      <div className="tape" aria-label="Global market summary">
-        <dl className="tape__items">
-          <div className="tape__item">
-            <dt className="tape__label">Market Cap</dt>
-            <dd className="tape__value">
-              {snapshot?.global?.totalMarketCapUsd != null
-                ? formatCompactUsd(snapshot.global.totalMarketCapUsd)
-                : MISSING_DISPLAY}
-            </dd>
-            {snapshot?.global?.marketCapChange24h != null && (
-              <PercentChange value={snapshot.global.marketCapChange24h} contextLabel="24h market cap" />
-            )}
-          </div>
-          <div className="tape__item">
-            <dt className="tape__label">24h Vol</dt>
-            <dd className="tape__value">
-              {snapshot?.global?.totalVolume24hUsd != null
-                ? formatCompactUsd(snapshot.global.totalVolume24hUsd)
-                : MISSING_DISPLAY}
-            </dd>
-          </div>
-          <div className="tape__item">
-            <dt className="tape__label">BTC Dom</dt>
-            <dd className="tape__value">
-              {snapshot?.global?.btcDominance != null
-                ? `${snapshot.global.btcDominance.toFixed(1)}%`
-                : MISSING_DISPLAY}
-            </dd>
-          </div>
-          <div className="tape__item">
-            <dt className="tape__label">Coins</dt>
-            <dd className="tape__value">
-              {snapshot?.global?.coinsCount != null
-                ? formatInteger(snapshot.global.coinsCount)
-                : MISSING_DISPLAY}
-            </dd>
-          </div>
-        </dl>
+      <div className="page-head page-head--compact">
+        <div className="page-head__titles">
+          <h1 className="page-title">Crypto prices</h1>
+          <p className="page-subtitle">The 100 largest coins, as ranked by CoinLore.</p>
+        </div>
 
-        <div className="tape__meta">
+        <div className="page-head__meta">
           {snapshot && <span className="mono">As of {formatAsOfUtc(snapshot.fetchedAt)}</span>}
           <button
             type="button"
@@ -156,7 +116,7 @@ export function MarketPage({ isWatched, onToggleWatch }: MarketPageProps) {
         </div>
       ) : !snapshot && error ? (
         <section className="error-panel" role="alert">
-          <h1 className="error-panel__title">Market data unavailable</h1>
+          <h2 className="error-panel__title">Prices unavailable</h2>
           <p className="error-panel__body">{error}</p>
           <div className="error-panel__actions">
             <button
@@ -171,15 +131,6 @@ export function MarketPage({ isWatched, onToggleWatch }: MarketPageProps) {
         </section>
       ) : snapshot ? (
         <>
-          <div className="page-head">
-            <div>
-              <h1 className="page-title">Market Ledger</h1>
-              <p className="page-subtitle">
-                Top 100 cryptocurrencies by market capitalization in USD.
-              </p>
-            </div>
-          </div>
-
           {(movers.gainers.length > 0 || movers.losers.length > 0) && (
             <section className="movers" aria-label="24-hour top movers from the top 100">
               <div className="movers__column">

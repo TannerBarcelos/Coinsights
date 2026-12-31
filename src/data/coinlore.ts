@@ -4,17 +4,13 @@ import {
   ProviderError,
   type ChartRange,
   type Coin,
-  type GlobalStats,
   type MarketSnapshot,
   type PricePoint,
   type SearchResult,
 } from './types'
 import {
   parseCachedCoin,
-  parseFiniteNumber,
-  parseGlobalResponse,
   parseHistoryResponse,
-  parseNonNegativeNumber,
   parseOhlcvResponse,
   parsePositiveNumber,
   parseSearchResponse,
@@ -24,8 +20,8 @@ import {
 
 const API_BASE = 'https://api.coinlore.net/api/v2'
 const REQUEST_TIMEOUT_MS = 12_000
-const MARKET_CACHE_KEY = 'coininsights:cache:market:v1'
-const COIN_CACHE_PREFIX = 'coininsights:cache:coin:v1:'
+const MARKET_CACHE_KEY = 'coininsights:cache:market:v2'
+const COIN_CACHE_PREFIX = 'coininsights:cache:coin:v2:'
 const MEMORY_TTL_MS = 45_000
 const OHLCV_TTL_MS = 10 * 60_000
 
@@ -154,21 +150,7 @@ function validateMarketSnapshot(raw: unknown): MarketSnapshot | null {
   }
   if (coins.length === 0) return null
 
-  let global: GlobalStats | null = null
-  if (typeof record.global === 'object' && record.global !== null && !Array.isArray(record.global)) {
-    const g = record.global as Record<string, unknown>
-    global = {
-      coinsCount: parsePositiveNumber(g.coinsCount),
-      activeMarkets: parsePositiveNumber(g.activeMarkets),
-      totalMarketCapUsd: parsePositiveNumber(g.totalMarketCapUsd),
-      totalVolume24hUsd: parsePositiveNumber(g.totalVolume24hUsd),
-      btcDominance: parseNonNegativeNumber(g.btcDominance),
-      ethDominance: parseNonNegativeNumber(g.ethDominance),
-      marketCapChange24h: parseFiniteNumber(g.marketCapChange24h),
-    }
-  }
-
-  return { coins, global, fetchedAt }
+  return { coins, fetchedAt }
 }
 
 export function loadCachedMarketSnapshot(storage?: StorageLike | null): MarketSnapshot | null {
@@ -207,7 +189,6 @@ export function loadCachedCoin(
   )
   if (direct) return direct
 
-  // Fall back to the top-100 market snapshot if this coin is in it.
   const market = loadCachedMarketSnapshot(storage)
   if (!market) return null
   const found = market.coins.find((c) => c.id === coinId || c.slug === coinId.toLowerCase())
@@ -228,26 +209,19 @@ export async function fetchMarketSnapshot(options?: {
   fetcher?: typeof fetch
 }): Promise<MarketSnapshot> {
   const force = Boolean(options?.forceRefresh)
-  const snapshot = await dedupeRequest('market:top100', MEMORY_TTL_MS, force, async () => {
-    const [tickersRaw, globalRaw] = await Promise.all([
-      fetchJson('/tickers/?start=0&limit=100', options),
-      fetchJson('/global/', options).catch(() => null),
-    ])
-
+  return dedupeRequest('market:top100', MEMORY_TTL_MS, force, async () => {
+    const tickersRaw = await fetchJson('/tickers/?start=0&limit=100', options)
     const coins = parseTickersResponse(tickersRaw)
     if (coins.length === 0) {
       throw new ProviderError('CoinLore returned an empty market list.')
     }
-    const global = globalRaw ? parseGlobalResponse(globalRaw) : null
     const result: MarketSnapshot = {
       coins,
-      global,
       fetchedAt: Date.now(),
     }
     saveCachedMarketSnapshot(result)
     return result
   })
-  return snapshot
 }
 
 export async function fetchCoinsByIds(
@@ -283,7 +257,6 @@ export async function fetchCoinDetail(
 
   let coinId = trimmed
   if (!/^\d+$/.test(trimmed)) {
-    // Allow shareable slugs like /coin/bitcoin by resolving exact nameid match.
     const matches = await searchCoins(trimmed, options)
     const exact = matches.find(
       (item) =>

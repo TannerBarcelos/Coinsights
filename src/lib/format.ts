@@ -50,7 +50,6 @@ export function formatPrice(value: number | null | undefined): string {
     })}`
   }
 
-  // Tiny prices (e.g. SHIB / PEPE at 3e-6): keep 4 significant digits in decimal form, never $0.00.
   const leadingZeros = Math.max(0, Math.floor(-Math.log10(abs)))
   const decimals = Math.min(12, leadingZeros + 4)
   if (abs < 1e-12) {
@@ -59,32 +58,6 @@ export function formatPrice(value: number | null | undefined): string {
   const fixed = abs.toFixed(decimals).replace(/0+$/, '')
   const trimmed = fixed.endsWith('.') ? `${fixed}00` : fixed
   return `${sign}$${trimmed}`
-}
-
-export function formatCompactUsd(value: number | null | undefined): string {
-  if (value == null || !Number.isFinite(value)) return MISSING_DISPLAY
-  const negative = value < 0
-  const abs = Math.abs(value)
-  const sign = negative ? MINUS : ''
-
-  if (abs >= 1e12) return `${sign}$${(abs / 1e12).toFixed(2)}T`
-  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)}B`
-  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(2)}M`
-  if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(2)}K`
-  return formatPrice(value)
-}
-
-export function formatSupply(value: number | null | undefined, symbol?: string): string {
-  if (value == null || !Number.isFinite(value) || value <= 0) return MISSING_DISPLAY
-
-  let num: string
-  if (value >= 1e12) num = `${(value / 1e12).toFixed(2)}T`
-  else if (value >= 1e9) num = `${(value / 1e9).toFixed(2)}B`
-  else if (value >= 1e6) num = `${(value / 1e6).toFixed(2)}M`
-  else if (value >= 1e3) num = value.toLocaleString('en-US', { maximumFractionDigits: 0 })
-  else num = value.toLocaleString('en-US', { maximumFractionDigits: 2 })
-
-  return symbol ? `${num} ${symbol}` : num
 }
 
 export function formatBtcPrice(value: number | null | undefined): string {
@@ -164,11 +137,6 @@ export function formatAsOfUtc(timestampMs: number): string {
   return `${month} ${date.getUTCDate()}, ${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())} UTC`
 }
 
-export function formatInteger(value: number | null | undefined): string {
-  if (value == null || !Number.isFinite(value)) return MISSING_DISPLAY
-  return Math.round(value).toLocaleString('en-US')
-}
-
 export function coinToneIndex(symbol: string): number {
   let hash = 0
   for (let i = 0; i < symbol.length; i++) {
@@ -179,7 +147,7 @@ export function coinToneIndex(symbol: string): number {
 
 export function coinMonogram(symbol: string, name: string): string {
   const clean = symbol.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
-  if (clean.length >= 1) return clean.slice(0, 3)
+  if (clean.length >= 1) return clean.slice(0, 4)
   const fallback = name.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
   return fallback.slice(0, 2) || '?'
 }

@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import type { Coin } from '../data'
-import { MISSING_DISPLAY, formatCompactUsd, formatPrice } from '../lib/format'
+import { MISSING_DISPLAY, formatPrice } from '../lib/format'
 import { CoinBadge } from './CoinBadge'
 import { Link } from './Link'
 import { PercentChange } from './PercentChange'
 import { WatchButton } from './WatchButton'
 
-export type SortKey = 'rank' | 'name' | 'priceUsd' | 'change24h' | 'change7d' | 'marketCapUsd'
+export type SortKey = 'rank' | 'name' | 'priceUsd' | 'change24h' | 'change7d'
 export type SortDir = 'asc' | 'desc'
 
 interface CoinTableProps {
@@ -23,7 +23,6 @@ const SORT_OPTIONS: ReadonlyArray<{ key: SortKey; label: string; defaultDir: Sor
   { key: 'priceUsd', label: 'Price', defaultDir: 'desc' },
   { key: 'change24h', label: '24h %', defaultDir: 'desc' },
   { key: 'change7d', label: '7d %', defaultDir: 'desc' },
-  { key: 'marketCapUsd', label: 'Market Cap', defaultDir: 'desc' },
 ]
 
 function compareCoins(a: Coin, b: Coin, key: SortKey, dir: SortDir): number {
@@ -201,16 +200,6 @@ export function CoinTable({
                     7d {sortIndicator('change7d')}
                   </button>
                 </th>
-                <th className="is-num" scope="col" aria-sort={ariaSort('marketCapUsd')}>
-                  <button
-                    type="button"
-                    className="sort-btn"
-                    data-active={sortKey === 'marketCapUsd'}
-                    onClick={() => handleSort('marketCapUsd', 'desc')}
-                  >
-                    Market Cap {sortIndicator('marketCapUsd')}
-                  </button>
-                </th>
                 <th className="is-watch" scope="col">
                   <span className="sr-only">Watchlist</span>
                 </th>
@@ -243,10 +232,6 @@ export function CoinTable({
                   <td className="is-num">
                     <PercentChange value={coin.change7d} contextLabel="7 day change" />
                   </td>
-                  <td className="is-num">
-                    <span className="cap-num">{formatCompactUsd(coin.marketCapUsd)}</span>
-                    {coin.marketCapUsd === null && <span className="sr-only">Not available</span>}
-                  </td>
                   <td className="is-watch">
                     <WatchButton
                       coinName={coin.name}
@@ -268,10 +253,11 @@ export function CoinTable({
                     <div className="ledger-mobile__names">
                       <span className="ledger-mobile__name">{coin.name}</span>
                       <span className="ledger-mobile__sub">
-                        <span>{coin.rank !== null ? `#${coin.rank}` : '—'}</span>
+                        <span>{coin.rank !== null ? `#${coin.rank}` : MISSING_DISPLAY}</span>
                         <span>{coin.symbol}</span>
                         <span>·</span>
-                        <span>{formatCompactUsd(coin.marketCapUsd)}</span>
+                        <span>7d</span>
+                        <PercentChange value={coin.change7d} contextLabel="7 day change" />
                       </span>
                     </div>
                   </div>

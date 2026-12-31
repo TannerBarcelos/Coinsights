@@ -9,12 +9,9 @@ import {
   type PricePoint,
 } from '../data'
 import {
-  MISSING_DISPLAY,
   formatAsOfUtc,
   formatBtcPrice,
-  formatCompactUsd,
   formatPrice,
-  formatSupply,
 } from '../lib/format'
 import { CoinBadge } from '../components/CoinBadge'
 import { Link } from '../components/Link'
@@ -197,16 +194,6 @@ export function CoinPage({ coinId, isWatched, onToggleWatch }: CoinPageProps) {
 
   if (!coin) return null
 
-  const volumeToMcap =
-    coin.volume24hUsd != null && coin.marketCapUsd != null && coin.marketCapUsd > 0
-      ? (coin.volume24hUsd / coin.marketCapUsd) * 100
-      : null
-
-  const supplyPercent =
-    coin.circulatingSupply != null && coin.maxSupply != null && coin.maxSupply > 0
-      ? Math.min(100, Math.max(0, (coin.circulatingSupply / coin.maxSupply) * 100))
-      : null
-
   return (
     <div className="container">
       <Link to="/" className="back-link">
@@ -307,85 +294,14 @@ export function CoinPage({ coinId, isWatched, onToggleWatch }: CoinPageProps) {
           )}
         </section>
 
-        <aside className="metrics-panel" aria-label="Key metrics">
-          <h2 className="metrics-panel__title">Key Metrics</h2>
+        <aside className="metrics-panel" aria-label="Price summary">
+          <h2 className="metrics-panel__title">Price Summary</h2>
           <dl className="metrics-list">
-            <div className="metrics-list__row">
-              <dt className="metrics-list__term">Market Cap</dt>
-              <dd className="metrics-list__value">
-                {formatCompactUsd(coin.marketCapUsd)}
-                {coin.marketCapUsd === null && <span className="sr-only">Not available</span>}
-              </dd>
-            </div>
-
-            <div className="metrics-list__row">
-              <dt className="metrics-list__term">24h Volume</dt>
-              <dd className="metrics-list__value">
-                {formatCompactUsd(coin.volume24hUsd)}
-                {coin.volume24hUsd === null && <span className="sr-only">Not available</span>}
-              </dd>
-            </div>
-
-            <div className="metrics-list__row">
-              <dt className="metrics-list__term">Volume / Market Cap</dt>
-              <dd className="metrics-list__value">
-                {volumeToMcap !== null ? `${volumeToMcap.toFixed(2)}%` : MISSING_DISPLAY}
-                {volumeToMcap === null && <span className="sr-only">Not available</span>}
-              </dd>
-            </div>
-
             <div className="metrics-list__row">
               <dt className="metrics-list__term">Price in BTC</dt>
               <dd className="metrics-list__value">
                 {formatBtcPrice(coin.priceBtc)}
                 {coin.priceBtc === null && <span className="sr-only">Not available</span>}
-              </dd>
-            </div>
-
-            <div className="metrics-list__row">
-              <dt className="metrics-list__term">Circulating Supply</dt>
-              <dd className="metrics-list__value">
-                {formatSupply(coin.circulatingSupply, coin.symbol)}
-                {coin.circulatingSupply === null && <span className="sr-only">Not available</span>}
-                {supplyPercent !== null && (
-                  <span className="metrics-list__sub">{supplyPercent.toFixed(1)}% of max</span>
-                )}
-              </dd>
-              {supplyPercent !== null && (
-                <div className="supply-bar" aria-hidden="true">
-                  <svg className="supply-bar__svg" viewBox="0 0 100 6" preserveAspectRatio="none">
-                    <rect className="supply-bar__track" x="0" y="0" width="100" height="6" />
-                    <rect
-                      className="supply-bar__fill"
-                      x="0"
-                      y="0"
-                      width={supplyPercent}
-                      height="6"
-                    />
-                  </svg>
-                </div>
-              )}
-            </div>
-
-            <div className="metrics-list__row">
-              <dt className="metrics-list__term">Total Supply</dt>
-              <dd className="metrics-list__value">
-                {formatSupply(coin.totalSupply, coin.symbol)}
-                {coin.totalSupply === null && <span className="sr-only">Not available</span>}
-              </dd>
-            </div>
-
-            <div className="metrics-list__row">
-              <dt className="metrics-list__term">Max Supply</dt>
-              <dd className="metrics-list__value">
-                {coin.maxSupply !== null ? (
-                  formatSupply(coin.maxSupply, coin.symbol)
-                ) : (
-                  <>
-                    <span aria-hidden="true">{MISSING_DISPLAY}</span>
-                    <span className="metrics-list__sub">No cap reported</span>
-                  </>
-                )}
               </dd>
             </div>
           </dl>

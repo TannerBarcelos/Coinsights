@@ -1,4 +1,4 @@
-import type { Coin, GlobalStats, PricePoint, SearchResult } from './types'
+import type { Coin, PricePoint, SearchResult } from './types'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -59,11 +59,6 @@ export function parseCoin(raw: unknown): Coin | null {
     change1h: parseFiniteNumber(raw.percent_change_1h),
     change24h: parseFiniteNumber(raw.percent_change_24h),
     change7d: parseFiniteNumber(raw.percent_change_7d),
-    marketCapUsd: parsePositiveNumber(raw.market_cap_usd),
-    volume24hUsd: parsePositiveNumber(raw.volume_24h_usd),
-    circulatingSupply: parsePositiveNumber(raw.circulating_supply),
-    totalSupply: parsePositiveNumber(raw.total_supply),
-    maxSupply: parsePositiveNumber(raw.max_supply),
   }
 }
 
@@ -77,22 +72,6 @@ export function parseTickersResponse(raw: unknown): Coin[] {
     if (coin) coins.push(coin)
   }
   return coins
-}
-
-export function parseGlobalResponse(raw: unknown): GlobalStats | null {
-  if (!isRecord(raw)) return null
-  const entry = Array.isArray(raw.data) ? raw.data[0] : raw.data
-  if (!isRecord(entry)) return null
-
-  return {
-    coinsCount: parsePositiveNumber(entry.coins_count),
-    activeMarkets: parsePositiveNumber(entry.active_markets),
-    totalMarketCapUsd: parsePositiveNumber(entry.total_mcap),
-    totalVolume24hUsd: parsePositiveNumber(entry.total_volume),
-    btcDominance: parseNonNegativeNumber(entry.btc_d),
-    ethDominance: parseNonNegativeNumber(entry.eth_d),
-    marketCapChange24h: parseFiniteNumber(entry.mcap_change),
-  }
 }
 
 export function parseSearchResponse(raw: unknown): SearchResult[] {
@@ -123,7 +102,6 @@ export function parseSearchResponse(raw: unknown): SearchResult[] {
 
 function parseUtcTimestampMs(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) {
-    // Handle Unix seconds vs milliseconds cleanly
     return value < 1e12 ? value * 1000 : value
   }
   if (typeof value === 'string') {
@@ -235,10 +213,5 @@ export function parseCachedCoin(raw: unknown): Coin | null {
     change1h: parseFiniteNumber(raw.change1h),
     change24h: parseFiniteNumber(raw.change24h),
     change7d: parseFiniteNumber(raw.change7d),
-    marketCapUsd: parsePositiveNumber(raw.marketCapUsd),
-    volume24hUsd: parsePositiveNumber(raw.volume24hUsd),
-    circulatingSupply: parsePositiveNumber(raw.circulatingSupply),
-    totalSupply: parsePositiveNumber(raw.totalSupply),
-    maxSupply: parsePositiveNumber(raw.maxSupply),
   }
 }
