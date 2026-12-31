@@ -271,7 +271,7 @@ export function CoinTable({
                         <span>{coin.rank !== null ? `#${coin.rank}` : '—'}</span>
                         <span>{coin.symbol}</span>
                         <span>·</span>
-                        <span>MCap {formatCompactUsd(coin.marketCapUsd)}</span>
+                        <span>{formatCompactUsd(coin.marketCapUsd)}</span>
                       </span>
                     </div>
                   </div>
