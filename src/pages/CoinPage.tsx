@@ -146,18 +146,24 @@ export function CoinPage({ coinId, isWatched, onToggleWatch }: CoinPageProps) {
   }, [resolvedId, range, loadHistory])
 
   // Load 1-year daily closes once per coin (shared in memory cache with 30d/90d/1y chart ranges).
+  // Slight stagger avoids bursting against CoinLore's ~1 req/s rate limit alongside the initial 7d chart fetch.
   useEffect(() => {
     if (!resolvedId) return
     const controller = new AbortController()
-    fetchCoinHistory(resolvedId, '1y', { signal: controller.signal })
-      .then((yearly) => {
-        setDailyPoints(yearly)
-      })
-      .catch((err: unknown) => {
-        if (err instanceof DOMException && err.name === 'AbortError') return
-        setDailyPoints([])
-      })
-    return () => controller.abort()
+    const timer = window.setTimeout(() => {
+      fetchCoinHistory(resolvedId, '1y', { signal: controller.signal })
+        .then((yearly) => {
+          setDailyPoints(yearly)
+        })
+        .catch((err: unknown) => {
+          if (err instanceof DOMException && err.name === 'AbortError') return
+          setDailyPoints([])
+        })
+    }, 350)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
   }, [resolvedId])
 
   const historyStats = useMemo(

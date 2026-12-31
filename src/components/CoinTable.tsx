@@ -254,10 +254,8 @@ export function CoinTable({
                       <span className="ledger-mobile__name">{coin.name}</span>
                       <span className="ledger-mobile__sub">
                         <span>{coin.rank !== null ? `#${coin.rank}` : MISSING_DISPLAY}</span>
-                        <span>{coin.symbol}</span>
                         <span>·</span>
-                        <span>7d</span>
-                        <PercentChange value={coin.change7d} contextLabel="7 day change" />
+                        <span>{coin.symbol}</span>
                       </span>
                     </div>
                   </div>

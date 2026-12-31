@@ -1136,10 +1136,6 @@ button {
   text-overflow: ellipsis;
 }
 
-.ledger-mobile__sub .pct {
-  font-size: 0.72rem;
-}
-
 .ledger-mobile__quote {
   display: flex;
   flex-direction: column;
